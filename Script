@@ -1,0 +1,156 @@
+CREATE TABLE hotels (
+    hotel_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    phone TEXT,
+    email TEXT,
+    rating REAL DEFAULT 0.0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE room_types (
+    type_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type_name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    base_price DECIMAL(10,2) NOT NULL,
+    max_occupancy INTEGER NOT NULL,
+    amenities TEXT
+);
+
+CREATE TABLE rooms (
+    room_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hotel_id INTEGER NOT NULL,
+    type_id INTEGER NOT NULL,
+    room_number TEXT NOT NULL,
+    floor INTEGER,
+    status TEXT DEFAULT 'available', -- available, occupied, maintenance
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (hotel_id) REFERENCES hotels(hotel_id),
+    FOREIGN KEY (type_id) REFERENCES room_types(type_id),
+    UNIQUE(hotel_id, room_number)
+);
+
+-- Таблица клиентов
+CREATE TABLE customers (
+    customer_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    email TEXT UNIQUE,
+    phone TEXT,
+    passport_number TEXT,
+    date_of_birth DATE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Таблица сотрудников
+CREATE TABLE employees (
+    employee_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hotel_id INTEGER NOT NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    position TEXT NOT NULL,
+    email TEXT UNIQUE,
+    phone TEXT,
+    hire_date DATE,
+    salary DECIMAL(10,2),
+    status TEXT DEFAULT 'active', -- active, inactive
+    FOREIGN KEY (hotel_id) REFERENCES hotels(hotel_id)
+);
+
+-- Таблица бронирований
+CREATE TABLE reservations (
+    reservation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER NOT NULL,
+    room_id INTEGER NOT NULL,
+    employee_id INTEGER, -- сотрудник, оформивший бронь
+    check_in_date DATE NOT NULL,
+    check_out_date DATE NOT NULL,
+    adults_count INTEGER DEFAULT 1,
+    children_count INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'confirmed', -- confirmed, checked-in, checked-out, cancelled
+    special_requests TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_id) REFERENCES customers(customer_id),
+    FOREIGN KEY (room_id) REFERENCES rooms(room_id),
+    FOREIGN KEY (employee_id) REFERENCES employees(employee_id),
+    CHECK (check_out_date > check_in_date)
+);
+
+-- Таблица услуг (дополнительные услуги)
+CREATE TABLE services (
+    service_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    service_name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    price DECIMAL(10,2) NOT NULL,
+    duration_minutes INTEGER -- продолжительность услуги в минутах
+);
+
+-- Таблица заказанных услуг
+CREATE TABLE reservation_services (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reservation_id INTEGER NOT NULL,
+    service_id INTEGER NOT NULL,
+    employee_id INTEGER, -- сотрудник, оказавший услугу
+    service_date DATETIME NOT NULL,
+    quantity INTEGER DEFAULT 1,
+    notes TEXT,
+    FOREIGN KEY (reservation_id) REFERENCES reservations(reservation_id),
+    FOREIGN KEY (service_id) REFERENCES services(service_id),
+    FOREIGN KEY (employee_id) REFERENCES employees(employee_id)
+);
+
+-- Таблица оплат
+CREATE TABLE payments (
+    payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reservation_id INTEGER NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+    payment_method TEXT NOT NULL, -- cash, card, transfer
+    status TEXT DEFAULT 'completed', -- pending, completed, failed, refunded
+    transaction_id TEXT UNIQUE,
+    notes TEXT,
+    FOREIGN KEY (reservation_id) REFERENCES reservations(reservation_id)
+);
+
+-- Таблица уборки номеров
+CREATE TABLE cleaning_schedule (
+    cleaning_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL,
+    employee_id INTEGER NOT NULL,
+    cleaning_date DATE NOT NULL,
+    cleaning_time TIME,
+    status TEXT DEFAULT 'scheduled', -- scheduled, in-progress, completed
+    notes TEXT,
+    FOREIGN KEY (room_id) REFERENCES rooms(room_id),
+    FOREIGN KEY (employee_id) REFERENCES employees(employee_id)
+);
+
+-- Индексы для улучшения производительности
+CREATE INDEX idx_reservations_dates ON reservations(check_in_date, check_out_date);
+CREATE INDEX idx_reservations_customer ON reservations(customer_id);
+CREATE INDEX idx_reservations_room ON reservations(room_id);
+CREATE INDEX idx_rooms_hotel ON rooms(hotel_id);
+CREATE INDEX idx_payments_reservation ON payments(reservation_id);
+CREATE INDEX idx_cleaning_room_date ON cleaning_schedule(room_id, cleaning_date);
+
+-- Вставка тестовых данных
+INSERT INTO hotels (name, address, phone, email, rating) VALUES 
+('Гранд Отель', 'ул. Центральная, 1', '+7-495-123-45-67', 'info@grandhotel.ru', 4.5),
+('Бизнес Отель', 'пр. Деловой, 25', '+7-495-987-65-43', 'book@businesshotel.ru', 4.2);
+
+INSERT INTO room_types (type_name, description, base_price, max_occupancy, amenities) VALUES 
+('Стандарт', 'Стандартный номер с одной кроватью', 3500.00, 2, 'WiFi, TV, кондиционер'),
+('Люкс', 'Просторный номер с гостиной зоной', 6500.00, 3, 'WiFi, TV, кондиционер, мини-бар'),
+('Делюкс', 'Номер повышенной комфортности', 8500.00, 4, 'WiFi, TV, кондиционер, мини-бар, гидромассажная ванна');
+
+INSERT INTO rooms (hotel_id, type_id, room_number, floor, status) VALUES 
+(1, 1, '101', 1, 'available'),
+(1, 2, '201', 2, 'available'),
+(1, 3, '301', 3, 'available'),
+(2, 1, '102', 1, 'available');
+
+INSERT INTO services (service_name, description, price, duration_minutes) VALUES 
+('Уборка номера', 'Ежедневная уборка номера', 0.00, 30),
+('Завтрак в номер', 'Континентальный завтрак', 500.00, 0),
+('Спа-процедуры', 'Базовый спа-пакет', 2500.00, 60),
+('Трансфер', 'Трансфер из/в аэропорт', 1500.00, 90);
